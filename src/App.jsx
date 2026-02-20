@@ -4,11 +4,18 @@ import AddTask from './components/AddTask';
 import TaskBoard from './components/TaskBoard';
 import Instructions from './components/Instructions';
 import ThemeToggle from './components/ThemeToggle';
-import { getTasksFromStorage, saveTasksToStorage } from './utils/localStorage';
-import { createTask } from './utils/taskHelpers';
+import { createTask, deleteTask, getTasks, moveTask } from './utils/api';
+
+const EMPTY_TASKS = {
+  todo: [],
+  inProgress: [],
+  completed: []
+};
 
 function App() {
-  const [tasks, setTasks] = useState(getTasksFromStorage);
+  const [tasks, setTasks] = useState(EMPTY_TASKS);
+  const [isLoading, setIsLoading] = useState(true);
+  const [apiError, setApiError] = useState('');
   const [theme, setTheme] = useState(localStorage.getItem('theme') || 'light');
 
   useEffect(() => {
@@ -16,27 +23,50 @@ function App() {
   }, [theme]);
 
   useEffect(() => {
-    saveTasksToStorage(tasks);
-  }, [tasks]);
+    const loadTasks = async () => {
+      try {
+        setApiError('');
+        const data = await getTasks();
+        setTasks(data);
+      } catch (error) {
+        setApiError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    };
 
-  const handleAddTask = (taskText) => {
-    const newTask = createTask(taskText);
-    setTasks(prev => ({ ...prev, todo: [newTask, ...prev.todo] }));
+    loadTasks();
+  }, []);
+
+  const handleAddTask = async (taskText) => {
+    try {
+      setApiError('');
+      const updatedTasks = await createTask(taskText);
+      setTasks(updatedTasks);
+    } catch (error) {
+      setApiError(error.message);
+    }
   };
 
-  const handleMoveTask = (task, from, to) => {
-    setTasks(prev => ({
-      ...prev,
-      [from]: prev[from].filter(t => t.id !== task.id),
-      [to]: [task, ...prev[to]]
-    }));
+  const handleMoveTask = async (task, from, to) => {
+    if (from === to) return;
+    try {
+      setApiError('');
+      const updatedTasks = await moveTask(task.id, to);
+      setTasks(updatedTasks);
+    } catch (error) {
+      setApiError(error.message);
+    }
   };
 
-  const handleDeleteTask = (taskId, category) => {
-    setTasks(prev => ({
-      ...prev,
-      [category]: prev[category].filter(t => t.id !== taskId)
-    }));
+  const handleDeleteTask = async (taskId) => {
+    try {
+      setApiError('');
+      const updatedTasks = await deleteTask(taskId);
+      setTasks(updatedTasks);
+    } catch (error) {
+      setApiError(error.message);
+    }
   };
 
   return (
@@ -54,11 +84,21 @@ function App() {
             </div>
           </section>
 
-          <TaskBoard 
-            tasks={tasks}
-            onMoveTask={handleMoveTask}
-            onDeleteTask={handleDeleteTask}
-          />
+          {isLoading ? (
+            <p className="text-center text-slate-500 dark:text-slate-400">Loading tasks...</p>
+          ) : (
+            <TaskBoard 
+              tasks={tasks}
+              onMoveTask={handleMoveTask}
+              onDeleteTask={handleDeleteTask}
+            />
+          )}
+
+          {apiError ? (
+            <p className="text-center text-sm text-red-600 dark:text-red-400">
+              Backend error: {apiError}
+            </p>
+          ) : null}
           
           <footer className="w-full flex justify-center mt-6">
             <div className="w-full max-w-3xl">
